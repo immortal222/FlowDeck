@@ -7,7 +7,7 @@ from PyQt5.QtCore import QThread, pyqtSignal
 
 # Local Module Imports
 from core.services.version_fetcher import VersionMetadataFetcher
-from core.utils import get_pe_version, is_update_available, resolve_paf_metadata
+from core.utils import get_pe_version, is_update_available, normalize_version_string, resolve_paf_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -35,18 +35,6 @@ class UpdateCheckWorker(QThread):
         total_apps = len(self.apps_list)
         logger.debug(f"Thread started. Processing {total_apps} apps.")
 
-        # Helper function defined once outside the loop for efficiency
-        def normalize_version(value):
-            if value is None:
-                return None
-            text = str(value).strip().lower()
-            if not text or text in {"", "none", "unknown", "n/a", "-"}:
-                return None
-            text = text.lstrip('v')
-            if text.count('.') == 3 and text.endswith('.0'):
-                text = text.removesuffix('.0')
-            return text
-
         for index, app in enumerate(self.apps_list, start=1):
             name = app.get("name", "")
             # Emit current progress before starting the network check
@@ -57,8 +45,9 @@ class UpdateCheckWorker(QThread):
             local_path = app.get("local_path", "")
             exe_path = app.get("exe_path", "")
 
-            current_ver = normalize_version(
-                app.get("current_version") or app.get("ver"))
+            raw_db_ver = str(app.get("current_version")
+                             or app.get("ver") or "").strip()
+            current_ver = normalize_version_string(raw_db_ver)
             homepage = app.get("homepage", "")
             logger.debug(
                 f"Checking {name} (Source: {source}, Current: {current_ver or 'unknown'})")
@@ -73,16 +62,16 @@ class UpdateCheckWorker(QThread):
             if install_method == "paf" and local_path and os.path.exists(local_path):
                 paf_meta = resolve_paf_metadata(local_path)
                 if paf_meta and paf_meta.get("version"):
-                    resolved_local_ver = normalize_version(
+                    resolved_local_ver = normalize_version_string(
                         paf_meta.get("version"))
             elif exe_path and os.path.isfile(exe_path):
-                resolved_local_ver = normalize_version(
+                resolved_local_ver = normalize_version_string(
                     get_pe_version(exe_path))
 
             # Sync local database if disk version differs from database record
-            if resolved_local_ver and resolved_local_ver != current_ver:
+            if resolved_local_ver and resolved_local_ver != raw_db_ver:
                 logger.info(
-                    f"Detected updated local version for {name}: {current_ver} -> {resolved_local_ver}"
+                    f"Detected updated local version for {name}: {raw_db_ver} -> {resolved_local_ver}"
                 )
                 current_ver = resolved_local_ver
                 try:
@@ -105,7 +94,7 @@ class UpdateCheckWorker(QThread):
                 if result.get("homepage"):
                     homepage = result.get("homepage")
 
-                latest_norm = normalize_version(latest_ver)
+                latest_norm = normalize_version_string(latest_ver)
                 if latest_norm is None or current_ver is None:
                     latest_ver = latest_norm
                 else:
