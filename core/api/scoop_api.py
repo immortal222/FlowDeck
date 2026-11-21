@@ -78,8 +78,6 @@ class ScoopAPI:
             slugs.append(clean_words_str.replace(
                 "-", "").replace("_", "").replace(" ", ""))
 
-        print(slugs)
-
         # Deduplicate while preserving order
         unique_slugs = []
         for s in slugs:
