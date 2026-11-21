@@ -68,17 +68,21 @@ def get_folder_size_gb(folder_path):
     return total_size / (1024**3)
 
 
-def _normalize_version_string(value):
+def normalize_version_string(value):
+    """Normalizes version strings by stripping prefixes and trailing zero segments."""
     if value is None:
         return None
     text = str(value).strip().lower()
     if not text or text in {"", "none", "unknown", "n/a", "-"}:
         return None
-    return text.lstrip('v')
+    text = text.lstrip('v')
+    if text.count('.') == 3 and text.endswith('.0'):
+        text = text.removesuffix('.0')
+    return text
 
 
 def _version_parts(value):
-    value = _normalize_version_string(value)
+    value = normalize_version_string(value)
     if value is None:
         return None
 
@@ -87,7 +91,7 @@ def _version_parts(value):
         if part.isdigit():
             parts.append(int(part))
         else:
-            # preserve non-numeric suffixes by ignoring them for comparison
+            # Preserve non-numeric suffixes by ignoring them for comparison
             break
 
     # Normalize trailing zeros so 3.70.6.0 == 3.70.6
@@ -99,7 +103,7 @@ def _version_parts(value):
 
 def is_update_available(current_ver, latest_ver):
     """Compares version strings and returns True if an update is available."""
-    latest_norm = _normalize_version_string(latest_ver)
+    latest_norm = normalize_version_string(latest_ver)
     if latest_norm is None:
         return False
 
@@ -110,7 +114,7 @@ def is_update_available(current_ver, latest_ver):
         return latest_parts > current_parts
 
     # Fallback to simple string comparison when numeric parsing fails
-    c = _normalize_version_string(current_ver) or ""
+    c = normalize_version_string(current_ver) or ""
     l = latest_norm
     return l > c
 
