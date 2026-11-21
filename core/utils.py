@@ -289,9 +289,14 @@ def scan_ini_files(root_folder):
     if not root_folder or not os.path.isdir(root_folder):
         return []
 
+    excluded_dirs = {"downloads"}
+
     try:
         ini_files = []
-        for dirpath, _, filenames in os.walk(root_folder):
+        for dirpath, dirnames, filenames in os.walk(root_folder):
+            # Skip excluded directories so os.walk does not traverse into them
+            dirnames[:] = [d for d in dirnames if d.lower()
+                           not in excluded_dirs]
             if "appinfo.ini" in filenames:
                 ini_files.append(os.path.join(dirpath, "appinfo.ini"))
         return ini_files

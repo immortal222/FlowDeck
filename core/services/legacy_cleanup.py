@@ -1,6 +1,8 @@
 import logging
 import sys
 
+from core.services.database import DatabaseManager
+
 logger = logging.getLogger(__name__)
 
 
@@ -22,3 +24,19 @@ def remove_legacy_startup_entry():
         pass
     except Exception as e:
         logger.warning(f"Could not remove legacy startup entry: {e}")
+
+
+def remove_legacy_downloads_db_entry():
+    """Removes erroneous 'Downloads' entries from the database (one-time cleanup)."""
+
+    try:
+        db = DatabaseManager()
+        for app in db.get_all_apps():
+            app_name = app.get("name", "")
+            if app_name.strip().lower() == "downloads":
+                if db.delete_app(app_name):
+                    logger.info(
+                        f"Removed legacy '{app_name}' entry from database."
+                    )
+    except Exception as e:
+        logger.warning(f"Could not remove legacy downloads DB entry: {e}")
