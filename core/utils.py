@@ -330,7 +330,7 @@ def update_all_ini_files(root_folder, db):
         if not app_name:
             continue
 
-        version = metadata.get("version") or "1.0"
+        version = normalize_version_string(metadata.get("version")) or "1.0"
         exe_path = metadata.get("exe_path")
 
         if db and hasattr(db, "add_or_update_app"):
