@@ -1,5 +1,4 @@
 import logging
-import socket
 from datetime import datetime, timedelta
 
 from PyQt5.QtCore import QObject
@@ -8,7 +7,7 @@ from PyQt5.QtWidgets import QMessageBox
 from core.services.update_worker import UpdateCheckWorker
 from locales.localization import _
 from ui.dialogs.dialog_utils import create_styled_msgbox
-from core.utils import update_all_ini_files
+from core.utils import is_internet_available, update_all_ini_files
 
 logger = logging.getLogger(__name__)
 
@@ -109,11 +108,16 @@ class UpdateManager(QObject):
             self.status = "idle"
             return
 
-        if not self._has_network_connection():
+        if not is_internet_available():
+            logger.warning(
+                "No internet connection. Update check aborted to protect local database.")
             self._notify_network_missing()
             self.status = "idle"
             self.is_manual_check = False
             return
+
+        logger.info(
+            "Internet connection detected. Proceeding with update check.")
 
         self._apps_cache = apps_list
         self._start_worker(apps_list)
@@ -129,18 +133,6 @@ class UpdateManager(QObject):
         if hasattr(self.main_window, 'activity_manager'):
             self.main_window.activity_manager.log(
                 "log_update_check", event_type="update")
-
-    def _has_network_connection(self):
-        try:
-            with socket.create_connection(("api.github.com", 443), timeout=2):
-                pass
-            logger.info(
-                "Internet connection detected. Proceeding with update check.")
-            return True
-        except Exception:
-            logger.warning(
-                "No internet connection. Update check aborted to protect local database.")
-            return False
 
     def _notify_no_apps_found(self):
         if not self.is_manual_check:
