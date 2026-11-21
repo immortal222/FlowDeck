@@ -24,9 +24,11 @@ from core.api.chocolatey_api import ChocolateyAPI
 from core.api.scoop_api import ScoopAPI
 from core.services.installer import AppInstaller
 from core.services.path_manager import PathManager
-from core.utils import (get_normalized_app_name, get_pe_name, get_pe_version,
-                        get_portable_apps_metadata, is_app_running, is_internet_available,
-                        resolve_paf_metadata, scan_ini_files, find_casefold_app)
+from core.utils import (find_casefold_app, get_normalized_app_name, get_pe_name,
+                        get_pe_version, get_portable_apps_metadata,
+                        is_app_running, is_internet_available,
+                        normalize_version_string, resolve_paf_metadata,
+                        scan_ini_files)
 from locales.localization import _
 from locales.ui_localizer import localize_wizard_page
 from ui.styles.styles import DIALOG_LIGHT_STYLE, DIALOG_STYLE
@@ -898,7 +900,8 @@ class WizardController(QObject):
 
         if metadata:
             app_name = metadata.get('name', 'Unknown')
-            app_version = metadata.get('version', '1.0')
+            raw_version = metadata.get('version', '1.0')
+            app_version = normalize_version_string(raw_version) or raw_version
             final_exe_path = metadata.get('exe_path')
 
             if not final_exe_path:
@@ -1041,8 +1044,9 @@ class WizardController(QObject):
         exes.sort(key=sort_key, reverse=True)
         clean_names = [os.path.relpath(e, extracted_folder) for e in exes]
 
-        # 4. GET PEFILE VERSION (New Feature)
-        pe_version = get_pe_version(exes[0])
+        raw_pe_version = get_pe_version(exes[0])
+        pe_version = normalize_version_string(
+            raw_pe_version) if raw_pe_version else None
         if pe_version:
             self.log(f"🔎 Internal EXE Version found (pefile): {pe_version}")
 
@@ -1163,6 +1167,8 @@ class WizardController(QObject):
 
             final_exe_path = os.path.abspath(
                 os.path.join(final_target, final_exe_rel))
+            final_version = normalize_version_string(
+                final_version) or final_version
             latest_ver = scoop_ver if scoop_ver else ""
 
             self.ui.appNameInput.setText(final_name)
