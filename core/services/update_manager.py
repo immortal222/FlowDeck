@@ -100,7 +100,7 @@ class UpdateManager(QObject):
 
         write_trace_log(f"[UPDATER] start update check (manual={manual})")
 
-        update_all_ini_files(self.portable_root, self.db)
+        refreshed_paf_apps = update_all_ini_files(self.portable_root, self.db)
 
         apps_list = self._get_installed_apps()
         self._log_update_check()
@@ -127,7 +127,7 @@ class UpdateManager(QObject):
         logger.info(
             "Internet connection detected. Proceeding with update check.")
 
-        self._start_worker(apps_list)
+        self._start_worker(apps_list, refreshed_paf_apps)
 
     def _get_installed_apps(self):
         try:
@@ -175,8 +175,10 @@ class UpdateManager(QObject):
             ok_button.setObjectName("primaryButton")
         msg.exec_()
 
-    def _start_worker(self, apps_list):
-        self.update_worker = UpdateCheckWorker(apps_list, self.db)
+    def _start_worker(self, apps_list, refreshed_paf_apps=None):
+        self.update_worker = UpdateCheckWorker(
+            apps_list, self.db, refreshed_paf_apps
+        )
         self.update_worker.app_checked.connect(self.track_updates)
         self.update_worker.progress.connect(self._on_check_progress)
         self.update_worker.finished.connect(self.on_check_finished)
