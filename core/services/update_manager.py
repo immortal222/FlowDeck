@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import QMessageBox
 from core.services.update_worker import UpdateCheckWorker
 from locales.localization import _
 from ui.dialogs.dialog_utils import create_styled_msgbox
-from core.utils import is_internet_available, update_all_ini_files
+from core.utils import is_internet_available, update_all_ini_files, write_trace_log
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +29,8 @@ class UpdateManager(QObject):
         self.db = db
         self.is_manual_check = False
         self.update_worker = None
+        self._total_apps = 0
         self.updates_found = 0
-        self._apps_cache = []
         self.last_check_time = None
         self.status = "idle"
         self.last_check_summary = ""
@@ -93,10 +93,12 @@ class UpdateManager(QObject):
         """Starts the update check process, manual or background."""
         self.is_manual_check = manual
         self.updates_found = 0
-        self._apps_cache = []
+        self._total_apps = 0
         self.status = "checking"
         self.last_check_time = datetime.now()
         self.last_check_summary = ""
+
+        write_trace_log(f"[UPDATER] start update check (manual={manual})")
 
         update_all_ini_files(self.portable_root, self.db)
 
@@ -104,11 +106,17 @@ class UpdateManager(QObject):
         self._log_update_check()
 
         if not apps_list:
+            write_trace_log(
+                "[UPDATER] check aborted: 0 apps found in database")
             self._notify_no_apps_found()
             self.status = "idle"
             return
 
+        self._total_apps = len(apps_list)
+        write_trace_log(f"[UPDATER] found {self._total_apps} apps to check")
+
         if not is_internet_available():
+            write_trace_log("[UPDATER] check aborted: no internet connection")
             logger.warning(
                 "No internet connection. Update check aborted to protect local database.")
             self._notify_network_missing()
@@ -119,7 +127,6 @@ class UpdateManager(QObject):
         logger.info(
             "Internet connection detected. Proceeding with update check.")
 
-        self._apps_cache = apps_list
         self._start_worker(apps_list)
 
     def _get_installed_apps(self):
@@ -186,33 +193,17 @@ class UpdateManager(QObject):
 
     def track_updates(self, update_result):
         """Monitors worker results and increments update counter."""
-        name = update_result.get("name", "")
-        has_update = update_result.get("has_update", False)
-        latest_ver = update_result.get("latest_version")
-
-        for app in self._apps_cache:
-            if str(app.get("name")).lower() == str(name).lower():
-                current = str(
-                    app.get("current_version", app.get("ver", "1.0")))
-                current = current.strip().lower().lstrip('v')
-
-                if not latest_ver:
-                    logger.debug(
-                        f"No latest version info for {name}, skipping.")
-                    break
-
-                latest = str(latest_ver).strip().lower().lstrip('v')
-                logger.debug(
-                    f"Comparing {name}: Current v{current} vs Latest v{latest}")
-
-                if has_update:
-                    self.updates_found += 1
-                    logger.info(f"UPDATE FOUND for {name}!")
-                break
+        if update_result.get("has_update", False):
+            name = update_result.get("name", "")
+            self.updates_found += 1
+            logger.info(f"UPDATE FOUND for {name}!")
 
     def on_check_finished(self):
         """Cleanup and UI notification upon thread completion."""
         self.status = "completed"
+        write_trace_log(
+            f"[UPDATER] check finished - updates found: {self.updates_found}/{self._total_apps}"
+        )
 
         if hasattr(self.main_window, 'ui') and hasattr(self.main_window.ui, 'statusbar'):
             self.main_window.ui.statusbar.clearMessage()
@@ -221,7 +212,6 @@ class UpdateManager(QObject):
             self.main_window.my_apps_controller.refresh_data()
 
         self._show_completion_dialog()
-        self._apps_cache = []
         self.is_manual_check = False
 
     def _show_completion_dialog(self):
