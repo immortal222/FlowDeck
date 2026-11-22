@@ -33,7 +33,6 @@ class UpdateManager(QObject):
         self.updates_found = 0
         self.last_check_time = None
         self.status = "idle"
-        self.last_check_summary = ""
 
     @property
     def portable_root(self):
@@ -96,7 +95,6 @@ class UpdateManager(QObject):
         self._total_apps = 0
         self.status = "checking"
         self.last_check_time = datetime.now()
-        self.last_check_summary = ""
 
         write_trace_log(f"[UPDATER] start update check (manual={manual})")
 
