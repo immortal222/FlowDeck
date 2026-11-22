@@ -26,11 +26,11 @@ def remove_legacy_startup_entry():
         logger.warning(f"Could not remove legacy startup entry: {e}")
 
 
-def remove_legacy_downloads_db_entry():
+def remove_legacy_downloads_db_entry(db=None):
     """Removes erroneous 'Downloads' entries from the database (one-time cleanup)."""
 
     try:
-        db = DatabaseManager()
+        db = db or DatabaseManager()
         for app in db.get_all_apps():
             app_name = app.get("name", "")
             if app_name.strip().lower() == "downloads":

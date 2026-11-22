@@ -63,13 +63,13 @@ def apply_global_theme(theme_name):
 class AppMainWindow(QMainWindow):
     """Main portable application management app (formerly MyApp)."""
 
-    def __init__(self, config_manager=None):
+    def __init__(self, config_manager=None, db=None):
         super().__init__()
         self.ui = Ui_MainWindow()
         self.ui.setupUi(self)
 
         # 1. Core Services
-        self.db = DatabaseManager()
+        self.db = db or DatabaseManager()
 
         # 2. Settings Loading
         self.config_manager = config_manager if config_manager is not None else ConfigManager()

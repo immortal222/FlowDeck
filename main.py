@@ -14,6 +14,7 @@ except ImportError:
 # Local Module Imports
 from core.logging_config import setup_logging
 from core.services.config_manager import ConfigManager
+from core.services.database import DatabaseManager
 from core.services.legacy_cleanup import remove_legacy_startup_entry, remove_legacy_downloads_db_entry
 from core.services.path_manager import PathManager
 from core.services.single_instance import SingleInstance
@@ -69,7 +70,8 @@ if __name__ == "__main__":
     # Remove autostart entry left & database entries by older versions
     # TODO: remove legacy startup cleanup after v1.6 (added in 1.3.2)
     remove_legacy_startup_entry()
-    remove_legacy_downloads_db_entry()
+    db = DatabaseManager()
+    remove_legacy_downloads_db_entry(db=db)
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
@@ -86,7 +88,7 @@ if __name__ == "__main__":
         sys.exit(0)
 
     # 3. --- GUI LOADING ---
-    window = AppMainWindow(config_manager=config_manager)
+    window = AppMainWindow(config_manager=config_manager, db=db)
     window.show()
 
     # Close splash screen after main window is displayed
