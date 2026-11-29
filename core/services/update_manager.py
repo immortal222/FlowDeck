@@ -54,7 +54,6 @@ class UpdateManager(QObject):
         if frequency in ("On Startup", "Κάθε εκκίνηση"):
             logger.info("Update frequency set to Each Boot. Starting check...")
             self.check_for_updates(manual=False)
-            self._save_last_check_time(settings_controller)
             return
 
         if frequency in ("Every 24 Hours", "Κάθε 24 ώρες"):
@@ -62,7 +61,6 @@ class UpdateManager(QObject):
                 logger.info(
                     "24 hours have passed since last check. Starting check...")
                 self.check_for_updates(manual=False)
-                self._save_last_check_time(settings_controller)
             else:
                 logger.info(
                     "24 hours have not passed yet. Skipping update check.")
@@ -87,6 +85,8 @@ class UpdateManager(QObject):
             settings_controller.config["last_update_check"] = datetime.now(
             ).isoformat()
             settings_controller.config.save()
+            if hasattr(settings_controller, "refresh_last_check_label"):
+                settings_controller.refresh_last_check_label()
         except Exception as e:
             logger.error(f"Failed to save last update check timestamp: {e}")
 
@@ -249,6 +249,11 @@ class UpdateManager(QObject):
         if hasattr(self.main_window, 'my_apps_controller'):
             self.main_window.my_apps_controller.refresh_data()
 
+        if hasattr(self.main_window, 'settings_controller'):
+            self._save_last_check_time(
+                self.main_window.settings_controller
+            )
+
         self._show_completion_dialog()
         self.is_manual_check = False
 
@@ -258,7 +263,7 @@ class UpdateManager(QObject):
             is_silent = self.main_window.settings_controller.config.get(
                 "silent_updater", True)
 
-        if not self.is_manual_check and is_silent and self.updates_found == 0:
+        if not self.is_manual_check and is_silent:
             return
 
         title = _("upd_title_success", "Update Check")

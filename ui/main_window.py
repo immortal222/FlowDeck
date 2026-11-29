@@ -114,7 +114,16 @@ class AppMainWindow(QMainWindow):
         # 11. Update Manager Initialization
         self.update_manager = UpdateManager(self, self.db)
 
-        # 12. Check for GitHub updates if enabled (deferred until window is shown)
+        # 12. Run scheduled application update checks independently of FlowDeck releases
+        QTimer.singleShot(
+            1500,
+            lambda: self.update_manager.automatic_check_on_startup(
+                self.settings_controller.config,
+                self.settings_controller,
+            ),
+        )
+
+        # 13. Check for GitHub updates if enabled (deferred until window is shown)
         QTimer.singleShot(1500, self.check_for_github_updates)
 
     def setup_tray_icon(self):
@@ -299,12 +308,6 @@ class AppMainWindow(QMainWindow):
 
             if result == QMessageBox.AcceptRole:
                 self.start_update_download(update_info)
-            else:
-                # User chose "Later", proceed with apps check
-                self.update_manager.automatic_check_on_startup(
-                    self.settings_controller.config,
-                    self.settings_controller
-                )
         else:
             # Source Code / Development Mode
             msg.setText(
@@ -329,11 +332,6 @@ class AppMainWindow(QMainWindow):
             if result == QMessageBox.AcceptRole:
                 # Open the releases page in the default web browser
                 QDesktopServices.openUrl(QUrl(html_url))
-            else:
-                self.update_manager.automatic_check_on_startup(
-                    self.settings_controller.config,
-                    self.settings_controller
-                )
 
     def start_update_download(self, update_info):
         """Initializes the download worker and displays the progress dialog."""
@@ -429,12 +427,6 @@ class AppMainWindow(QMainWindow):
                 self.apply_dialog_theme(msg)
                 msg.exec_()
 
-            # Proceed with apps check ONLY if the update process was NOT triggered manually from the About dialog
-            if not getattr(self, 'from_about_dialog', False):
-                self.update_manager.automatic_check_on_startup(
-                    self.settings_controller.config,
-                    self.settings_controller
-                )
 
     def check_post_update_flag(self):
         """Checks for update_flag.json on startup, notifies user and logs activity."""

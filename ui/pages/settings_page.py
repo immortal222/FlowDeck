@@ -4,6 +4,7 @@ import os
 import shutil
 import stat
 import subprocess
+from datetime import datetime
 
 # Third-Party Imports
 from PyQt5.QtCore import Qt
@@ -305,6 +306,31 @@ class SettingsController:
 
         # Update system statistics in the UI
         self.update_system_stats()
+        self.refresh_last_check_label()
+
+    def refresh_last_check_label(self):
+        """Displays the most recently completed application update check."""
+        if not hasattr(self.ui, 'lbl_lastCheckTime'):
+            return
+
+        last_check = self.config.get("last_update_check", "")
+        if not last_check:
+            label = _("set_ui_lbl_last_check", "Last check: never")
+        else:
+            try:
+                checked_at = datetime.fromisoformat(str(last_check))
+                formatted_time = checked_at.strftime("%Y-%m-%d %H:%M")
+                label = _(
+                    "set_ui_lbl_last_check_at",
+                    "Last check: {time}",
+                ).format(time=formatted_time)
+            except ValueError:
+                logger.warning(
+                    "Invalid last_update_check timestamp: %r", last_check
+                )
+                label = _("set_ui_lbl_last_check", "Last check: never")
+
+        self.ui.lbl_lastCheckTime.setText(label)
 
     def browse_install_path(self):
         """Opens a directory selection dialog and checks if selected path is on a removable drive."""
