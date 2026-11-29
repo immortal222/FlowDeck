@@ -1,6 +1,7 @@
 import logging
 import os
 import sqlite3
+import time
 
 from core.services.database_backup import DatabaseBackupService
 from core.services.database_recovery import DatabaseRecoveryService
@@ -95,6 +96,14 @@ class DatabaseManager:
             with self.get_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute(query)
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS version_cache (
+                        cache_key TEXT PRIMARY KEY,
+                        latest_version TEXT NOT NULL,
+                        homepage TEXT NOT NULL DEFAULT '',
+                        checked_at REAL NOT NULL
+                    )
+                """)
                 cursor.execute("PRAGMA table_info(apps)")
                 columns = [row[1] for row in cursor.fetchall()]
                 if "install_method" not in columns:
@@ -264,6 +273,76 @@ class DatabaseManager:
             logger.error(
                 f"Error updating latest version for {name}: {e}")
             return False
+
+    def get_cached_versions(self, cache_keys, ttl_seconds):
+        """Returns fresh cached version metadata for the requested keys."""
+        keys = sorted({key for key in cache_keys if key})
+        if not keys:
+            return {}
+
+        cutoff = time.time() - ttl_seconds
+        cached_versions = {}
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+                for start in range(0, len(keys), 900):
+                    key_batch = keys[start:start + 900]
+                    placeholders = ", ".join("?" for _ in key_batch)
+                    cursor.execute(
+                        f"""
+                        SELECT cache_key, latest_version, homepage
+                        FROM version_cache
+                        WHERE cache_key IN ({placeholders}) AND checked_at >= ?
+                        """,
+                        [*key_batch, cutoff],
+                    )
+                    cached_versions.update({
+                        row[0]: {
+                            "latest_version": row[1],
+                            "homepage": row[2],
+                        }
+                        for row in cursor.fetchall()
+                    })
+                return cached_versions
+        except Exception as error:
+            logger.error(f"Failed to read version cache: {error}")
+            return {}
+
+    def save_cached_version(self, cache_key, latest_version, homepage=""):
+        """Stores a version or an empty no-result marker with its check time."""
+        if not cache_key or latest_version is None:
+            logger.warning("Skipped saving incomplete version cache data.")
+            return False
+
+        query = """
+            INSERT INTO version_cache
+                (cache_key, latest_version, homepage, checked_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(cache_key) DO UPDATE SET
+                latest_version = excluded.latest_version,
+                homepage = excluded.homepage,
+                checked_at = excluded.checked_at
+        """
+        try:
+            with self.get_connection() as conn:
+                conn.execute(
+                    query,
+                    (cache_key, latest_version, homepage or "", time.time()),
+                )
+                conn.commit()
+                return True
+        except Exception as error:
+            logger.error(
+                f"Failed to save cached version for {cache_key}: {error}"
+            )
+            return False
+
+    def clear_version_cache(self):
+        """Deletes cached remote version results and returns the row count."""
+        with self.get_connection() as conn:
+            cursor = conn.execute("DELETE FROM version_cache")
+            conn.commit()
+            return cursor.rowcount
 
     def update_current_version(self, name, current_version):
         """Updates the local installed version for an application."""

@@ -727,8 +727,11 @@ class MyAppsController:
         act_check = QAction("🔄 " + _("apps_check_update",
                             "Check for Update"), self.main_window)
         act_check.triggered.connect(
-            lambda: self.main_window.update_manager.check_for_updates(
-                manual=True)
+            lambda _checked=False, app_name=app.get("name", ""):
+                self.main_window.update_manager.check_for_updates(
+                    manual=True,
+                    app_name=app_name,
+                )
         )
         menu.addAction(act_check)
 

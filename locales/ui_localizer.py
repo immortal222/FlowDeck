@@ -147,6 +147,9 @@ def localize_settings_page(window):
     if hasattr(ui, 'btn_clearActivityLog'):
         ui.btn_clearActivityLog.setText(
             _("set_ui_btn_clear_log", "Clear Activity Log"))
+    if hasattr(ui, 'btn_clearUpdateCach'):
+        ui.btn_clearUpdateCach.setText(
+            _("set_ui_btn_clear_update_cache", "Clear Update Cache"))
     if hasattr(ui, 'btn_resetDefaults'):
         ui.btn_resetDefaults.setText(
             _("set_ui_btn_reset_defaults", "Reset to Factory Defaults"))

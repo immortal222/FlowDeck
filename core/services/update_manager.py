@@ -31,6 +31,8 @@ class UpdateManager(QObject):
         self.update_worker = None
         self._total_apps = 0
         self.updates_found = 0
+        self.check_errors = 0
+        self._checked_app_name = None
         self.last_check_time = None
         self.status = "idle"
 
@@ -88,19 +90,33 @@ class UpdateManager(QObject):
         except Exception as e:
             logger.error(f"Failed to save last update check timestamp: {e}")
 
-    def check_for_updates(self, manual=False):
+    def check_for_updates(self, manual=False, app_name=None):
         """Starts the update check process, manual or background."""
         self.is_manual_check = manual
         self.updates_found = 0
+        self.check_errors = 0
+        self._checked_app_name = app_name
         self._total_apps = 0
         self.status = "checking"
         self.last_check_time = datetime.now()
 
         write_trace_log(f"[UPDATER] start update check (manual={manual})")
 
-        refreshed_paf_apps = update_all_ini_files(self.portable_root, self.db)
-
-        apps_list = self._get_installed_apps()
+        if app_name:
+            refreshed_paf_apps = []
+            try:
+                app = self.db.get_app_by_name(app_name)
+                apps_list = [app] if app else []
+            except Exception as error:
+                logger.error(
+                    f"Error reading installed application {app_name}: {error}"
+                )
+                apps_list = []
+        else:
+            refreshed_paf_apps = update_all_ini_files(
+                self.portable_root, self.db
+            )
+            apps_list = self._get_installed_apps()
         self._log_update_check()
 
         if not apps_list:
@@ -125,7 +141,11 @@ class UpdateManager(QObject):
         logger.info(
             "Internet connection detected. Proceeding with update check.")
 
-        self._start_worker(apps_list, refreshed_paf_apps)
+        self._start_worker(
+            apps_list,
+            refreshed_paf_apps,
+            force_refresh=bool(app_name),
+        )
 
     def _get_installed_apps(self):
         try:
@@ -173,17 +193,33 @@ class UpdateManager(QObject):
             ok_button.setObjectName("primaryButton")
         msg.exec_()
 
-    def _start_worker(self, apps_list, refreshed_paf_apps=None):
+    def _start_worker(
+        self,
+        apps_list,
+        refreshed_paf_apps=None,
+        force_refresh=False,
+    ):
         self.update_worker = UpdateCheckWorker(
-            apps_list, self.db, refreshed_paf_apps
+            apps_list,
+            self.db,
+            refreshed_paf_apps,
+            use_cache=True,
+            force_refresh=force_refresh,
         )
         self.update_worker.app_checked.connect(self.track_updates)
         self.update_worker.progress.connect(self._on_check_progress)
         self.update_worker.finished.connect(self.on_check_finished)
         self.update_worker.start()
 
-    def _on_check_progress(self, current, total, app_name):
+    def _on_check_progress(self, current, total, app_name, cache_hit=False):
         """Updates the main window status bar with current check progress."""
+        if cache_hit:
+            cache_message = _(
+                "upd_skipped_cache_progress",
+                'Skipped due to cache... ({current}/{total}) "{app_name}"',
+            ).format(current=current, total=total, app_name=app_name)
+            logger.info(cache_message)
+
         if hasattr(self.main_window, 'ui') and hasattr(self.main_window.ui, 'statusbar'):
             msg = _(
                 "upd_checking_progress",
@@ -197,6 +233,8 @@ class UpdateManager(QObject):
             name = update_result.get("name", "")
             self.updates_found += 1
             logger.info(f"UPDATE FOUND for {name}!")
+        if update_result.get("error"):
+            self.check_errors += 1
 
     def on_check_finished(self):
         """Cleanup and UI notification upon thread completion."""
@@ -224,11 +262,40 @@ class UpdateManager(QObject):
             return
 
         title = _("upd_title_success", "Update Check")
-        if self.updates_found > 0:
+        if self.updates_found and self.check_errors:
             text = _(
-                "upd_found_text",
-                "Update check complete! Found {count} updates."
-            ).format(count=self.updates_found)
+                "upd_found_with_errors_text",
+                "Found {updates} updates, but could not check {errors} applications."
+            ).format(
+                updates=self.updates_found,
+                errors=self.check_errors,
+            )
+        elif self.updates_found > 0:
+            if self._checked_app_name:
+                text = _(
+                    "upd_app_found_text",
+                    "An update is available for {app_name}."
+                ).format(app_name=self._checked_app_name)
+            else:
+                text = _(
+                    "upd_found_text",
+                    "Update check complete! Found {count} updates."
+                ).format(count=self.updates_found)
+        elif self.check_errors and self._checked_app_name:
+            text = _(
+                "upd_app_check_error_text",
+                "Could not check {app_name}. Check your connection and try again."
+            ).format(app_name=self._checked_app_name)
+        elif self.check_errors:
+            text = _(
+                "upd_check_errors_text",
+                "Could not check {count} applications. Check your connection and try again."
+            ).format(count=self.check_errors)
+        elif self._checked_app_name:
+            text = _(
+                "upd_app_not_found_text",
+                "{app_name} is up to date."
+            ).format(app_name=self._checked_app_name)
         else:
             text = _(
                 "upd_not_found_text",

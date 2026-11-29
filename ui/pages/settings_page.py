@@ -234,6 +234,11 @@ class SettingsController:
         if hasattr(self.ui, 'btn_clearActivityLog'):
             self.ui.btn_clearActivityLog.clicked.connect(self.clear_logs)
 
+        if hasattr(self.ui, 'btn_clearUpdateCach'):
+            self.ui.btn_clearUpdateCach.clicked.connect(
+                self.clear_update_cache
+            )
+
         if hasattr(self.ui, 'btn_resetDefaults'):
             self.ui.btn_resetDefaults.clicked.connect(self.factory_reset)
 
@@ -437,6 +442,55 @@ class SettingsController:
             err_box.setText(f"Failed to clear activity history:\n{e}")
             err_box.setStyleSheet(self.get_msg_style())
             err_box.exec()
+
+    def clear_update_cache(self):
+        """Clears cached remote versions so the next check fetches fresh data."""
+        title = _("set_cache_clear_title", "Clear Update Cache")
+        confirm_text = _(
+            "set_cache_clear_confirm",
+            "Clear the saved update-check results? "
+            "The next check will fetch fresh version data.",
+        )
+        if not ask_confirmation(self.main_window, title, confirm_text):
+            return
+
+        try:
+            cleared_count = self.db.clear_version_cache()
+        except Exception as error:
+            logger.exception("Failed to clear update-version cache.")
+            err_box = QMessageBox(self.main_window)
+            err_box.setIcon(QMessageBox.Critical)
+            err_box.setWindowTitle(
+                _("set_msg_title_error", "Error")
+            )
+            err_box.setText(
+                _("set_cache_clear_error",
+                  "Failed to clear the update cache:\n{error}").format(
+                      error=error
+                  )
+            )
+            err_box.setStyleSheet(self.get_msg_style())
+            err_box.exec()
+            return
+
+        logger.info("Cleared %s update-cache entries.", cleared_count)
+        msg_box = QMessageBox(self.main_window)
+        msg_box.setIcon(QMessageBox.Information)
+        msg_box.setWindowTitle(
+            _("set_msg_title_success", "Success")
+        )
+        msg_box.setText(
+            _("set_cache_clear_success",
+              "Update cache cleared. The next check will fetch fresh "
+              "version data.")
+        )
+        msg_box.setStyleSheet(self.get_msg_style())
+
+        ok_button = msg_box.button(QMessageBox.Ok)
+        if ok_button:
+            ok_button.setObjectName("primaryButton")
+
+        msg_box.exec()
 
     def manual_update_check(self):
         """Triggers a manual update check with UI feedback."""

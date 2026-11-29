@@ -769,7 +769,7 @@
       <item>
        <widget class="QStackedWidget" name="contentStackedWidget">
         <property name="currentIndex">
-         <number>3</number>
+         <number>2</number>
         </property>
         <widget class="QWidget" name="page_dashboard">
          <layout class="QVBoxLayout" name="verticalLayout">
@@ -1321,7 +1321,7 @@
                       <x>0</x>
                       <y>0</y>
                       <width>404</width>
-                      <height>378</height>
+                      <height>400</height>
                      </rect>
                     </property>
                     <layout class="QGridLayout" name="gridLayout_3"/>
@@ -2177,6 +2177,13 @@
                   <widget class="QPushButton" name="btn_clearActivityLog">
                    <property name="text">
                     <string>Καθαρισμός Activity Log</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btn_clearUpdateCach">
+                   <property name="text">
+                    <string>Καθαρισμός Cache Ενημερώσεων</string>
                    </property>
                   </widget>
                  </item>

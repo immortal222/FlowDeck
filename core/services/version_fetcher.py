@@ -24,14 +24,36 @@ class VersionMetadataFetcher:
             # GitHub Releases
             if source == "github" and url:
                 repo = url.replace("https://github.com/", "").strip("/")
+                if repo.endswith(".git"):
+                    repo = repo[:-4]
                 api_url = f"https://api.github.com/repos/{repo}/releases/latest"
                 resp = requests.get(api_url, timeout=5)
                 if resp.status_code == 200:
                     data = resp.json()
                     latest = data.get("tag_name")
                     return {"latest_version": latest, "homepage": None, "source": "github"}
+                if resp.status_code == 404:
+                    return {
+                        "latest_version": None,
+                        "homepage": None,
+                        "source": "github",
+                    }
+
+                if resp.status_code in (403, 429):
+                    error = (
+                        "GitHub API rate-limit or access restriction "
+                        f"(HTTP {resp.status_code})"
+                    )
                 else:
-                    return {"latest_version": None, "homepage": None, "source": "github"}
+                    error = f"GitHub API returned HTTP {resp.status_code}"
+                logger.warning(error)
+                return {
+                    "latest_version": None,
+                    "homepage": None,
+                    "source": "github",
+                    "server_error": True,
+                    "error": error,
+                }
 
             # Chocolatey
             if source == "chocolatey":
