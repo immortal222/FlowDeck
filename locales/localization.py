@@ -355,6 +355,7 @@ TRANSLATIONS = {
         # ------------------------------------------------------------------------#
         "upd_title_warning": "Προειδοποίηση",
         "upd_no_apps": "Δεν υπάρχουν εγκατεστημένες εφαρμογές στη βάση.",
+        "upd_prepare_check_error": "Δεν ήταν δυνατή η προετοιμασία του ελέγχου ενημερώσεων: {error}",
         "upd_title_success": "Έλεγχος Ενημερώσεων",
         "upd_success_text": "Ο έλεγχος ενημερώσεων ολοκληρώθηκε!",
         "upd_found_text": "Ο έλεγχος ολοκληρώθηκε! Βρέθηκαν {count} ενημερώσεις.",
@@ -859,6 +860,7 @@ TRANSLATIONS = {
         # ------------------------------------------------------------------------#
         "upd_title_warning": "Warning",
         "upd_no_apps": "There are no installed applications in the database.",
+        "upd_prepare_check_error": "Could not prepare update check: {error}",
         "upd_title_success": "Update Check",
         "upd_success_text": "Update check completed successfully!",
         "upd_found_text": "Check completed! Found {count} available updates.",

@@ -1,6 +1,7 @@
 # Standard Library Imports
 import logging
 import os
+import time
 from collections import deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from urllib.parse import urlsplit
@@ -15,6 +16,7 @@ from core.utils import (
     is_update_available,
     normalize_version_string,
     resolve_paf_metadata,
+    write_trace_log,
 )
 
 logger = logging.getLogger(__name__)
@@ -42,6 +44,7 @@ class UpdateCheckWorker(QThread):
         refreshed_paf_apps=None,
         use_cache=False,
         force_refresh=False,
+        diagnostics_enabled=False,
     ):
         super().__init__()
         self.apps_list = apps_list
@@ -49,6 +52,7 @@ class UpdateCheckWorker(QThread):
         self.fetcher = VersionMetadataFetcher()
         self.use_cache = use_cache
         self.force_refresh = force_refresh
+        self.diagnostics_enabled = diagnostics_enabled
         self.refreshed_paf_apps = {
             self._normalize_app_path(app["folder"]): app
             for app in (refreshed_paf_apps or [])
@@ -105,6 +109,7 @@ class UpdateCheckWorker(QThread):
             f"Current: {current_ver or 'unknown'})"
         )
 
+        local_version_started = time.perf_counter()
         try:
             if install_method == "paf" and local_path and os.path.isdir(local_path):
                 paf_metadata = self.refreshed_paf_apps.get(
@@ -122,12 +127,15 @@ class UpdateCheckWorker(QThread):
                 )
         except Exception as error:
             logger.warning(f"Failed to resolve local version for {name}: {error}")
+        local_version_duration = time.perf_counter() - local_version_started
 
         cache_hit = cached_result is not None
+        remote_fetch_duration = 0.0
         if cache_hit:
             fetch_result = dict(cached_result)
             fetch_error = fetch_result.get("error")
         else:
+            remote_fetch_started = time.perf_counter()
             try:
                 fetch_result = self.fetcher.fetch(name, source, url)
                 if not isinstance(fetch_result, dict):
@@ -139,6 +147,18 @@ class UpdateCheckWorker(QThread):
                 logger.warning(
                     f"Online update check failed for {name} ({source}): {error}"
                 )
+            finally:
+                remote_fetch_duration = (
+                    time.perf_counter() - remote_fetch_started
+                )
+
+        if self.diagnostics_enabled:
+            write_trace_log(
+                "[UPDATER][TIMING] app check "
+                f"name={name!r} source={source} cache_hit={cache_hit} "
+                f"local_version_ms={local_version_duration * 1000:.1f} "
+                f"remote_fetch_ms={remote_fetch_duration * 1000:.1f}"
+            )
 
         return {
             "name": name,

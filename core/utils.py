@@ -488,7 +488,30 @@ def find_app_executables(folder_path):
 
 
 def get_pe_version(exe_path):
-    """Extracts internal version from the PE executable safely and quickly."""
+    """Extracts the fixed file version from an executable."""
+    if os.name == "nt":
+        try:
+            import win32api
+        except ImportError:
+            logger.warning(
+                "Module 'win32api' missing. Falling back to pefile for version lookup."
+            )
+        else:
+            try:
+                version_info = win32api.GetFileVersionInfo(exe_path, "\\")
+                ms = version_info.get("FileVersionMS")
+                ls = version_info.get("FileVersionLS")
+                if ms is not None and ls is not None:
+                    return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
+                return None
+            except Exception as error:
+                logger.debug(
+                    "Could not read Windows version resource from %s: %s",
+                    exe_path,
+                    error,
+                )
+                return None
+
     try:
         with pefile.PE(exe_path) as pe:
             if hasattr(pe, 'VS_FIXEDFILEINFO') and pe.VS_FIXEDFILEINFO:

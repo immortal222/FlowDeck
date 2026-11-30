@@ -1,7 +1,8 @@
 import logging
+import time
 from datetime import datetime, timedelta
 
-from PyQt5.QtCore import QObject
+from PyQt5.QtCore import QCoreApplication, QObject, QThread, QTimer, pyqtSignal
 from PyQt5.QtWidgets import QMessageBox
 
 from core.services.update_worker import UpdateCheckWorker
@@ -10,6 +11,69 @@ from ui.dialogs.dialog_utils import create_styled_msgbox
 from core.utils import is_internet_available, update_all_ini_files, write_trace_log
 
 logger = logging.getLogger(__name__)
+
+
+class UpdateCheckPreparationWorker(QThread):
+    prepared = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(
+        self, root_folder, db, app_name=None, diagnostics_enabled=False
+    ):
+        super().__init__()
+        self.root_folder = root_folder
+        self.db = db
+        self.app_name = app_name
+        self.diagnostics_enabled = diagnostics_enabled
+
+    def run(self):
+        preparation_started = time.perf_counter()
+        scan_duration = 0.0
+        database_duration = 0.0
+        connectivity_duration = 0.0
+        try:
+            if self.app_name:
+                database_started = time.perf_counter()
+                app = self.db.get_app_by_name(self.app_name)
+                apps_list = [app] if app else []
+                refreshed_apps = []
+                database_duration = time.perf_counter() - database_started
+            else:
+                scan_started = time.perf_counter()
+                refreshed_apps = update_all_ini_files(
+                    self.root_folder, self.db
+                )
+                scan_duration = time.perf_counter() - scan_started
+                database_started = time.perf_counter()
+                apps_list = self.db.get_all_apps()
+                database_duration = time.perf_counter() - database_started
+            internet_available = False
+            if apps_list:
+                connectivity_started = time.perf_counter()
+                internet_available = is_internet_available()
+                connectivity_duration = (
+                    time.perf_counter() - connectivity_started
+                )
+        except Exception as error:
+            logger.exception("Update check preparation failed")
+            self.failed.emit(str(error))
+            return
+
+        if self.diagnostics_enabled:
+            write_trace_log(
+                "[UPDATER][TIMING] preparation "
+                f"scan_ms={scan_duration * 1000:.1f} "
+                f"database_ms={database_duration * 1000:.1f} "
+                f"connectivity_ms={connectivity_duration * 1000:.1f} "
+                f"total_ms={(time.perf_counter() - preparation_started) * 1000:.1f}"
+            )
+
+        self.prepared.emit({
+            "apps": apps_list,
+            "refreshed_paf_apps": refreshed_apps,
+            "force_refresh": bool(self.app_name),
+            "internet_available": internet_available,
+        })
 
 
 class UpdateManager(QObject):
@@ -29,12 +93,19 @@ class UpdateManager(QObject):
         self.db = db
         self.is_manual_check = False
         self.update_worker = None
+        self.preparation_worker = None
+        self._preparation_failed = False
         self._total_apps = 0
         self.updates_found = 0
         self.check_errors = 0
         self._checked_app_name = None
         self.last_check_time = None
         self.status = "idle"
+        self._timing_diagnostics_enabled = False
+        self._ui_heartbeat_last_tick = None
+        self._ui_heartbeat_timer = QTimer(self)
+        self._ui_heartbeat_timer.setInterval(250)
+        self._ui_heartbeat_timer.timeout.connect(self._record_ui_heartbeat)
 
     @property
     def portable_root(self):
@@ -92,7 +163,15 @@ class UpdateManager(QObject):
 
     def check_for_updates(self, manual=False, app_name=None):
         """Starts the update check process, manual or background."""
+        if self.status == "checking":
+            logger.info("Ignoring update check request; a check is already running.")
+            return
+
         self.is_manual_check = manual
+        self._preparation_failed = False
+        self._timing_diagnostics_enabled = bool(manual and app_name is None)
+        if self._timing_diagnostics_enabled:
+            self._start_ui_heartbeat()
         self.updates_found = 0
         self.check_errors = 0
         self._checked_app_name = app_name
@@ -102,40 +181,107 @@ class UpdateManager(QObject):
 
         write_trace_log(f"[UPDATER] start update check (manual={manual})")
 
-        if app_name:
-            refreshed_paf_apps = []
-            try:
-                app = self.db.get_app_by_name(app_name)
-                apps_list = [app] if app else []
-            except Exception as error:
-                logger.error(
-                    f"Error reading installed application {app_name}: {error}"
-                )
-                apps_list = []
-        else:
-            refreshed_paf_apps = update_all_ini_files(
-                self.portable_root, self.db
-            )
-            apps_list = self._get_installed_apps()
-        self._log_update_check()
+        self.preparation_worker = UpdateCheckPreparationWorker(
+            self.portable_root,
+            self.db,
+            app_name,
+            diagnostics_enabled=self._timing_diagnostics_enabled,
+        )
+        self.preparation_worker.prepared.connect(
+            self._on_update_check_prepared
+        )
+        self.preparation_worker.failed.connect(
+            self._on_update_check_preparation_failed
+        )
+        self.preparation_worker.finished.connect(
+            self._on_update_check_preparation_finished
+        )
+        self.preparation_worker.start()
 
+    def _on_update_check_prepared(self, preparation_result):
+        self._continue_update_check(
+            preparation_result["apps"],
+            preparation_result["refreshed_paf_apps"],
+            force_refresh=preparation_result["force_refresh"],
+            internet_available=preparation_result["internet_available"],
+        )
+
+    def _on_update_check_preparation_failed(self, error):
+        was_manual_check = self.is_manual_check
+        self._preparation_failed = True
+        self.is_manual_check = False
+        self._stop_ui_heartbeat()
+        self._timing_diagnostics_enabled = False
+        write_trace_log(f"[UPDATER] update check preparation failed: {error}")
+        logger.error(f"Could not prepare update check: {error}")
+        if was_manual_check:
+            self._notify_update_check_preparation_failed(error)
+
+    def _on_update_check_preparation_finished(self):
+        worker = self.preparation_worker
+        self.preparation_worker = None
+        if self._preparation_failed:
+            self.status = "idle"
+            self._preparation_failed = False
+        if worker is not None:
+            worker.deleteLater()
+
+    def _start_ui_heartbeat(self):
+        if QCoreApplication.instance() is None:
+            return
+        self._ui_heartbeat_last_tick = time.perf_counter()
+        self._ui_heartbeat_timer.start()
+
+    def _record_ui_heartbeat(self):
+        if not self._timing_diagnostics_enabled:
+            return
+
+        now = time.perf_counter()
+        previous = self._ui_heartbeat_last_tick
+        self._ui_heartbeat_last_tick = now
+        if previous is None:
+            return
+
+        gap_ms = (now - previous) * 1000
+        if gap_ms >= 1000:
+            write_trace_log(
+                f"[UPDATER][TIMING] UI heartbeat gap_ms={gap_ms:.1f}"
+            )
+
+    def _stop_ui_heartbeat(self):
+        self._ui_heartbeat_timer.stop()
+        self._ui_heartbeat_last_tick = None
+
+    def _continue_update_check(
+        self,
+        apps_list,
+        refreshed_paf_apps,
+        force_refresh,
+        internet_available,
+    ):
+        self._log_update_check()
         if not apps_list:
             write_trace_log(
                 "[UPDATER] check aborted: 0 apps found in database")
             self._notify_no_apps_found()
             self.status = "idle"
+            self.is_manual_check = False
+            self._stop_ui_heartbeat()
+            self._timing_diagnostics_enabled = False
             return
 
         self._total_apps = len(apps_list)
         write_trace_log(f"[UPDATER] found {self._total_apps} apps to check")
 
-        if not is_internet_available():
+        if not internet_available:
             write_trace_log("[UPDATER] check aborted: no internet connection")
             logger.warning(
                 "No internet connection. Update check aborted to protect local database.")
             self._notify_network_missing()
             self.status = "idle"
             self.is_manual_check = False
+            self._stop_ui_heartbeat()
+            self._timing_diagnostics_enabled = False
             return
 
         logger.info(
@@ -144,15 +290,9 @@ class UpdateManager(QObject):
         self._start_worker(
             apps_list,
             refreshed_paf_apps,
-            force_refresh=bool(app_name),
+            force_refresh=force_refresh,
+            diagnostics_enabled=self._timing_diagnostics_enabled,
         )
-
-    def _get_installed_apps(self):
-        try:
-            return self.db.get_all_apps()
-        except Exception as e:
-            logger.error(f"Error reading installed apps from database: {e}")
-            return []
 
     def _log_update_check(self):
         if hasattr(self.main_window, 'activity_manager'):
@@ -193,22 +333,41 @@ class UpdateManager(QObject):
             ok_button.setObjectName("primaryButton")
         msg.exec_()
 
+    def _notify_update_check_preparation_failed(self, error):
+        msg = create_styled_msgbox(
+            self.main_window,
+            _("upd_title_warning", "Warning"),
+            _("upd_prepare_check_error", "Could not prepare update check: {error}").format(
+                error=error
+            ),
+            is_warning=True,
+        )
+        msg.exec_()
+
     def _start_worker(
         self,
         apps_list,
         refreshed_paf_apps=None,
         force_refresh=False,
+        diagnostics_enabled=False,
     ):
+        worker_setup_started = time.perf_counter()
         self.update_worker = UpdateCheckWorker(
             apps_list,
             self.db,
             refreshed_paf_apps,
             use_cache=True,
             force_refresh=force_refresh,
+            diagnostics_enabled=diagnostics_enabled,
         )
         self.update_worker.app_checked.connect(self.track_updates)
         self.update_worker.progress.connect(self._on_check_progress)
         self.update_worker.finished.connect(self.on_check_finished)
+        if diagnostics_enabled:
+            write_trace_log(
+                "[UPDATER][TIMING] worker_setup "
+                f"duration_ms={(time.perf_counter() - worker_setup_started) * 1000:.1f}"
+            )
         self.update_worker.start()
 
     def _on_check_progress(self, current, total, app_name, cache_hit=False):
@@ -247,13 +406,21 @@ class UpdateManager(QObject):
             self.main_window.ui.statusbar.clearMessage()
 
         if hasattr(self.main_window, 'my_apps_controller'):
+            refresh_started = time.perf_counter()
             self.main_window.my_apps_controller.refresh_data()
+            if self._timing_diagnostics_enabled:
+                write_trace_log(
+                    "[UPDATER][TIMING] final_ui_refresh "
+                    f"duration_ms={(time.perf_counter() - refresh_started) * 1000:.1f}"
+                )
 
         if hasattr(self.main_window, 'settings_controller'):
             self._save_last_check_time(
                 self.main_window.settings_controller
             )
 
+        self._stop_ui_heartbeat()
+        self._timing_diagnostics_enabled = False
         self._show_completion_dialog()
         self.is_manual_check = False
 
