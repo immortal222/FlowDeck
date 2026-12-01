@@ -5,7 +5,7 @@ import sqlite3
 
 # Local Module Imports
 from core.services.path_manager import PathManager
-from core.utils import get_folder_size_gb, is_update_available
+from core.utils import get_folder_size_gb, is_update_available, run_timed_step
 from locales.localization import _
 
 logger = logging.getLogger(__name__)
@@ -18,29 +18,45 @@ class SystemStatsService:
         self.db = db_manager
         self.config = config_manager
 
-    def get_all_stats(self):
+    def get_all_stats(self, log_timing=False):
         """Fetches and returns a complete dictionary of system stats."""
         stats = {}
 
+        def timed_step(label, operation):
+            if log_timing:
+                return run_timed_step(label, operation)
+            return operation()
+
         # 1. Basic numbers for applications and favorites
-        stats['installed_apps'] = self._get_installed_apps_count()
-        stats['need_updates'] = self._get_updates_count()
-        stats['favorites'] = self._get_favorites_count()
+        stats['installed_apps'] = timed_step(
+            "system stats: installed app count", self._get_installed_apps_count)
+        stats['need_updates'] = timed_step(
+            "system stats: update count", self._get_updates_count)
+        stats['favorites'] = timed_step(
+            "system stats: favorites count", self._get_favorites_count)
 
         # 2. Total Apps folder size
-        stats['apps_folder_size'] = self._get_apps_folder_size()
+        stats['apps_folder_size'] = timed_step(
+            "system stats: total Apps folder size", self._get_apps_folder_size)
 
         # 3. Database integrity check
-        stats['db_status'] = self._check_database_integrity()
+        stats['db_status'] = timed_step(
+            "system stats: database integrity", self._check_database_integrity)
 
         # 4. Scoop catalog version / last check date
-        stats['scoop_version'] = self._get_scoop_catalog_version()
+        stats['scoop_version'] = timed_step(
+            "system stats: Scoop catalog version",
+            self._get_scoop_catalog_version)
 
         # 5. Top 5 most launched applications
-        stats['most_launched'] = self._get_top_launched_apps(limit=5)
+        stats['most_launched'] = timed_step(
+            "system stats: most launched apps",
+            lambda: self._get_top_launched_apps(limit=5))
 
         # 6. Top 5 largest applications by disk space
-        stats['largest_apps'] = self._get_top_sized_apps(limit=5)
+        stats['largest_apps'] = timed_step(
+            "system stats: largest apps",
+            lambda: self._get_top_sized_apps(limit=5, log_timing=log_timing))
 
         return stats
 
@@ -146,7 +162,7 @@ class SystemStatsService:
             logger.error(f"Error getting top launched apps: {e}")
             return ["-"] * limit
 
-    def _get_top_sized_apps(self, limit=5):
+    def _get_top_sized_apps(self, limit=5, log_timing=False):
         """Calculates and returns the largest application folders in the portable root."""
         try:
             install_path = self.config.get("install_path", "")
@@ -165,7 +181,13 @@ class SystemStatsService:
                 if full_path and os.path.exists(full_path):
                     folder_path = os.path.dirname(
                         full_path) if os.path.isfile(full_path) else full_path
-                    size_gb = get_folder_size_gb(folder_path)
+                    if log_timing:
+                        size_gb = run_timed_step(
+                            f"system stats: size of {name}",
+                            lambda: get_folder_size_gb(folder_path),
+                        )
+                    else:
+                        size_gb = get_folder_size_gb(folder_path)
                     app_sizes.append((name, size_gb))
 
             # Sort descending by size

@@ -1,6 +1,8 @@
 # Standard Library Imports
 import logging
+import os
 import re
+import uuid
 from pathlib import Path
 
 # Local Module Imports
@@ -49,6 +51,74 @@ class ShortcutManager:
         if shortcut_path.exists():
             return True
 
+        return self._save_shortcut(shortcut_path, target)
+
+    def sync_shortcut_name(self, old_name, new_name, target_path, portable_root):
+        """Writes the new shortcut before removing the old-name shortcut."""
+        if not portable_root or not target_path:
+            return False
+
+        target = Path(PathManager.to_absolute_path(target_path))
+        if not target.exists():
+            logger.warning(
+                f"Shortcut target does not exist, skipping synchronization: {target}")
+            return False
+
+        apps_dir = self.get_apps_dir(portable_root)
+        apps_dir.mkdir(parents=True, exist_ok=True)
+
+        new_shortcut_path = self.get_shortcut_path(new_name, portable_root)
+        if not self._save_shortcut(new_shortcut_path, target):
+            return False
+
+        if not old_name:
+            return True
+
+        old_shortcut_path = self.get_shortcut_path(old_name, portable_root)
+        if not old_shortcut_path.exists():
+            return True
+
+        if new_shortcut_path.exists():
+            try:
+                same_shortcut = os.path.samefile(
+                    old_shortcut_path, new_shortcut_path)
+            except OSError as exc:
+                logger.warning(
+                    f"Could not compare renamed shortcuts: {exc}")
+                return False
+        else:
+            same_shortcut = False
+
+        if same_shortcut:
+            if old_shortcut_path.name != new_shortcut_path.name:
+                temporary_path = old_shortcut_path.with_name(
+                    f".shortcut-rename-{uuid.uuid4().hex}.tmp")
+                try:
+                    old_shortcut_path.rename(temporary_path)
+                    temporary_path.rename(new_shortcut_path)
+                except OSError as exc:
+                    if temporary_path.exists() and not old_shortcut_path.exists():
+                        try:
+                            temporary_path.rename(old_shortcut_path)
+                        except OSError as restore_error:
+                            logger.error(
+                                f"Could not restore shortcut after a case-only rename failed: {restore_error}")
+                    logger.warning(
+                        f"Could not update shortcut filename casing: {exc}")
+                    return False
+            return True
+
+        try:
+            old_shortcut_path.unlink()
+            logger.info(f"Removed old-name shortcut: {old_shortcut_path}")
+        except OSError as exc:
+            logger.warning(
+                f"Could not remove old-name shortcut {old_shortcut_path}: {exc}")
+            return False
+
+        return True
+
+    def _save_shortcut(self, shortcut_path, target):
         try:
             import win32com.client
             shell = win32com.client.Dispatch("WScript.Shell")
@@ -56,10 +126,10 @@ class ShortcutManager:
             shortcut.TargetPath = str(target)
             shortcut.WorkingDirectory = str(target.parent)
             shortcut.save()
-            logger.info(f"Created shortcut: {shortcut_path}")
+            logger.info(f"Saved shortcut: {shortcut_path}")
             return True
         except Exception as exc:
-            logger.warning(f"Failed to create shortcut {shortcut_path}: {exc}")
+            logger.warning(f"Failed to save shortcut {shortcut_path}: {exc}")
             return False
 
     def ensure_shortcut(self, name, target_path, portable_root):

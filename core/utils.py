@@ -6,6 +6,7 @@ import re
 import shutil
 import socket
 import subprocess
+import time
 import unicodedata
 from datetime import datetime
 
@@ -16,6 +17,20 @@ import pefile
 from core.services.path_manager import PathManager
 
 logger = logging.getLogger(__name__)
+
+
+def run_timed_step(label, operation):
+    """Runs an operation and prints its duration for temporary troubleshooting."""
+    started_at = time.perf_counter()
+    print(f"[MAINTENANCE TIMING] START {label}", flush=True)
+    try:
+        return operation()
+    finally:
+        elapsed = time.perf_counter() - started_at
+        print(
+            f"[MAINTENANCE TIMING] END {label}: {elapsed:.3f}s",
+            flush=True,
+        )
 
 
 def find_casefold_app(apps, app_name):

@@ -1,6 +1,9 @@
 import logging
 from pathlib import Path
 
+from core.services.path_manager import PathManager
+from core.services.shortcut_manager import ShortcutManager
+
 logger = logging.getLogger(__name__)
 
 
@@ -37,6 +40,20 @@ class AppRepository:
     def update_app_details(self, app_id, name, version, exe_path, category=None):
         return self.db.update_app_details(
             app_id, name, version, exe_path, category)
+
+    def update_app_details_and_sync_shortcut(
+            self, app_id, old_name, name, version, exe_path, category,
+            install_path):
+        updated = self.update_app_details(
+            app_id, name, version, exe_path, category)
+        if not updated:
+            return False, False
+        if old_name == name:
+            return True, True
+
+        shortcut_synced = ShortcutManager().sync_shortcut_name(
+            old_name, name, exe_path, install_path)
+        return True, shortcut_synced
 
     def get_registered_directories(self):
         directories = set()
@@ -101,12 +118,17 @@ class AppRepository:
         if not apps_dir.exists() or not apps_dir.is_dir():
             return shortcut_count
 
-        registered_names = set()
-        registered_targets = set()
+        shortcut_manager = ShortcutManager()
+        registered_shortcuts = {}
         for app in self.db.get_all_apps():
             name = app.get("name", "")
-            if name:
-                registered_names.add(name.lower())
+            if not name:
+                continue
+
+            shortcut_name = shortcut_manager.get_shortcut_path(
+                name, install_path).name.casefold()
+            registered_targets = registered_shortcuts.setdefault(
+                shortcut_name, set())
 
             exe_path = app.get("exe_path")
             if exe_path:
@@ -121,18 +143,16 @@ class AppRepository:
                 if not shortcut_file.is_file():
                     continue
 
-                file_name = shortcut_file.stem.lower()
+                expected_targets = registered_shortcuts.get(
+                    shortcut_file.name.casefold())
                 target_path = self._resolve_shortcut_target(shortcut_file)
                 normalized_target = self._normalize_path(
                     target_path) if target_path else None
 
-                if file_name in registered_names:
-                    if normalized_target and normalized_target in registered_targets:
-                        continue
-                    if target_path is None:
-                        # Preserve shortcut if we cannot resolve its target.
-                        continue
-                elif normalized_target and normalized_target in registered_targets:
+                if expected_targets is not None and target_path is None:
+                    # Preserve a current app shortcut if its target cannot be read.
+                    continue
+                if expected_targets and normalized_target in expected_targets:
                     continue
 
                 try:
@@ -147,7 +167,8 @@ class AppRepository:
 
     def _normalize_path(self, path):
         try:
-            return str(Path(path).resolve()).replace("\\", "/").lower()
+            absolute_path = PathManager.to_absolute_path(path)
+            return str(Path(absolute_path).resolve()).replace("\\", "/").lower()
         except Exception:
             return str(path).replace("\\", "/").lower()
 

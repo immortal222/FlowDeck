@@ -20,6 +20,7 @@ from core.services.portable_scanner import PortableScanner
 from core.services.path_manager import PathManager
 from core.services.system_stats_service import SystemStatsService
 from core.services.constants import VERSION
+from core.utils import run_timed_step
 from locales.localization import _
 from locales.ui_localizer import localize_settings_page
 from ui.dialogs.dialog_utils import ask_confirmation
@@ -79,6 +80,10 @@ class ScanConfirmDialog(QDialog):
         layout.addWidget(self.txt_version)
 
         btn_layout = QHBoxLayout()
+        self.stop_requested = False
+        self.btn_stop = QPushButton(_("set_scan_btn_stop", "Stop"))
+        self.btn_stop.clicked.connect(self.stop_scan)
+
         self.btn_confirm = QPushButton(
             _("set_scan_btn_register", "Register"))
         self.btn_confirm.setObjectName("primaryButton")
@@ -87,9 +92,16 @@ class ScanConfirmDialog(QDialog):
         self.btn_cancel = QPushButton(_("set_scan_btn_skip", "Skip"))
         self.btn_cancel.clicked.connect(self.reject)
 
+        btn_layout.addWidget(self.btn_stop)
         btn_layout.addWidget(self.btn_cancel)
         btn_layout.addWidget(self.btn_confirm)
         layout.addLayout(btn_layout)
+
+    def stop_scan(self):
+        """Stops the full maintenance scan instead of skipping one application."""
+        print("[MAINTENANCE TIMING] Stop button clicked", flush=True)
+        self.stop_requested = True
+        self.reject()
 
     def get_values(self):
         """Returns the updated user-provided metadata."""
@@ -113,9 +125,12 @@ class SettingsController:
         self.setup_ui()
         self.populate_ui()
 
-    def update_system_stats(self):
+    def update_system_stats(self, log_timing=False):
         """Updates all system analytics labels in the settings page UI."""
-        stats = self.stats_service.get_all_stats()
+        if log_timing:
+            stats = self.stats_service.get_all_stats(log_timing=True)
+        else:
+            stats = self.stats_service.get_all_stats()
 
         # Βασικές πληροφορίες
         if hasattr(self.ui, 'system_lbl_inst_app'):
@@ -256,7 +271,7 @@ class SettingsController:
             self.ui.btn_checkUpdatesNow.clicked.connect(
                 self.manual_update_check)
 
-    def populate_ui(self):
+    def populate_ui(self, refresh_stats=True):
         """Populates UI components with current configuration and locks path controls if running from USB."""
         # Dynamic check for USB mode
         is_usb = PathManager.is_usb_drive()
@@ -304,8 +319,8 @@ class SettingsController:
             if freq_index >= 0:
                 self.ui.combo_updateFrequency.setCurrentIndex(freq_index)
 
-        # Update system statistics in the UI
-        self.update_system_stats()
+        if refresh_stats:
+            self.update_system_stats()
         self.refresh_last_check_label()
 
     def refresh_last_check_label(self):
@@ -402,7 +417,7 @@ class SettingsController:
             self.config.save()
 
             # Refresh UI controls to reflect saved state
-            self.populate_ui()
+            self.populate_ui(refresh_stats=False)
 
             from ui.main_window import apply_global_theme
             apply_global_theme(self.config["theme"])
@@ -525,7 +540,6 @@ class SettingsController:
 
     def scan_and_repair(self):
         """Executes maintenance engine and handles user interaction for new discoveries."""
-
         def handle_confirm_dialog(folder_name, guessed_name, guessed_version):
             """Callback for user confirmation when new applications are detected."""
             QApplication.restoreOverrideCursor()
@@ -533,6 +547,9 @@ class SettingsController:
             dialog = ScanConfirmDialog(
                 folder_name, guessed_name, guessed_version, self.main_window)
             result = dialog.exec_()
+
+            if dialog.stop_requested:
+                return None
 
             QApplication.setOverrideCursor(Qt.WaitCursor)
 
@@ -551,8 +568,11 @@ class SettingsController:
         manager = MaintenanceManager(
             self.db, self.config, scanner=scanner, renamer=renamer, repository=repository)
 
-        success, removed, added, error_msg = manager.execute_scan_and_repair(
-            dialog_callback=handle_confirm_dialog)
+        success, removed, added, error_msg = run_timed_step(
+            "scan and maintenance finalization",
+            lambda: manager.execute_scan_and_repair(
+                dialog_callback=handle_confirm_dialog),
+        )
 
         QApplication.restoreOverrideCursor()
 
@@ -561,20 +581,34 @@ class SettingsController:
                 "set_msg_title_error", "Error"), f"Maintenance failed:\n{error_msg}")
             return
 
+        run_timed_step(
+            "refresh Settings system statistics",
+            lambda: self.update_system_stats(log_timing=True),
+        )
+
         if hasattr(self.main_window, 'my_apps_controller'):
-            self.main_window.my_apps_controller.refresh_data()
+            run_timed_step(
+                "refresh My Apps page",
+                self.main_window.my_apps_controller.refresh_data,
+            )
 
         if hasattr(self.main_window, 'dashboard_controller') and hasattr(self.main_window.dashboard_controller, 'load_favorites'):
-            self.main_window.dashboard_controller.load_favorites()
+            run_timed_step(
+                "refresh dashboard favorites",
+                self.main_window.dashboard_controller.load_favorites,
+            )
 
         if hasattr(self.main_window, 'activity_manager'):
-            self.main_window.activity_manager.log(
-                "act_scan_repair_success",
-                event_type="update",
-                params={
-                    "added_count": str(added),
-                    "removed_count": str(removed)
-                }
+            run_timed_step(
+                "write maintenance activity log",
+                lambda: self.main_window.activity_manager.log(
+                    "act_scan_repair_success",
+                    event_type="update",
+                    params={
+                        "added_count": str(added),
+                        "removed_count": str(removed)
+                    }
+                ),
             )
 
         success_box = QMessageBox(self.main_window)
@@ -595,7 +629,7 @@ class SettingsController:
         ok_btn = success_box.button(QMessageBox.Ok)
         if ok_btn:
             ok_btn.setObjectName("primaryButton")
-        success_box.exec_()
+        run_timed_step("show maintenance completion dialog", success_box.exec_)
 
     def open_backup_wizard(self):
         """Launches the Backup & Restore Wizard."""

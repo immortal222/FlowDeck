@@ -6,6 +6,7 @@ from PyQt5.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel,
 
 from core.api.scoop_api import ScoopAPI
 from core.catalog_service import CatalogService
+from core.services.app_repository import AppRepository
 from core.utils import find_app_executables
 from locales.localization import _
 from ui.styles.styles import DIALOG_LIGHT_STYLE, DIALOG_STYLE
@@ -197,7 +198,27 @@ class AppEditDialog(QDialog):
                 msg.exec_()
                 return
 
-        success = self.db.update_app_details(
-            self.app_data['id'], new_name, new_version, new_exe, new_category)
+        settings_controller = getattr(
+            self.parent(), 'settings_controller', None)
+        config = getattr(settings_controller, 'config', {})
+        install_path = config.get("install_path", "") if hasattr(
+            config, "get") else ""
+
+        repository = AppRepository(self.db)
+        success, shortcut_synced = (
+            repository.update_app_details_and_sync_shortcut(
+                self.app_data['id'], old_name, new_name, new_version,
+                new_exe, new_category, install_path))
         if success:
+            if old_name != new_name and not shortcut_synced:
+                msg = QMessageBox(self)
+                msg.setIcon(QMessageBox.Warning)
+                msg.setWindowTitle(_(
+                    "edit_shortcut_update_failed_title", "Warning"))
+                msg.setText(_(
+                    "edit_shortcut_update_failed",
+                    "The app was saved, but its shortcut could not be updated. "
+                    "The old shortcut was kept."))
+                msg.setStyleSheet(self.styleSheet())
+                msg.exec_()
             self.accept()

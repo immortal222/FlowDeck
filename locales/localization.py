@@ -88,6 +88,8 @@ TRANSLATIONS = {
         "edit_category_label": "Κατηγορία:",
         "edit_msg_title_confirm": "Επιβεβαίωση",
         "edit_msg_found_version": "Βρέθηκε η έκδοση {version} στο Scoop. Θέλετε να ενημερώσετε το πεδίο;",
+        "edit_shortcut_update_failed_title": "Προειδοποίηση",
+        "edit_shortcut_update_failed": "Η εφαρμογή αποθηκεύτηκε, αλλά δεν ήταν δυνατή η ενημέρωση της συντόμευσης. Η παλιά συντόμευση διατηρήθηκε.",
         "apps_uninstall": "Απεγκατάσταση",
         "apps_uninstall_confirm_title": "Επιβεβαίωση Κατάργησης",
         "apps_uninstall_confirm_text": "Είστε σίγουροι ότι θέλετε να απεγκαταστήσετε πλήρως το {app_name};\nΌλα τα δεδομένα της εφαρμογής θα διαγραφούν μόνιμα.",
@@ -302,18 +304,20 @@ TRANSLATIONS = {
         "set_cache_clear_confirm": "Να διαγραφούν τα αποθηκευμένα αποτελέσματα ελέγχου ενημερώσεων; Ο επόμενος έλεγχος θα αναζητήσει ξανά τις εκδόσεις online.",
         "set_cache_clear_success": "Η cache ενημερώσεων καθαρίστηκε. Ο επόμενος έλεγχος θα αναζητήσει ξανά τις εκδόσεις online.",
         "set_cache_clear_error": "Δεν ήταν δυνατός ο καθαρισμός της cache ενημερώσεων:\n{error}",
+        "set_scan_confirm_title": "Νέα φορητή εφαρμογή βρέθηκε!",
         "set_scan_detected_msg": "<b>🧹 Νέα φορητή εφαρμογή βρέθηκε!</b>",
         "set_scan_folder_label": "Ονομα φακέλου στο δίσκο:",
         "set_scan_name_field": "Ονομα Εφαρμογής:",
         "set_scan_version_field": "Εκδοση:",
         "set_scan_btn_register": "Εγγραφή",
+        "set_scan_btn_stop": "Διακοπή",
         "set_scan_btn_skip": "Παράλειψη",
         "set_maintenance_finished": "Η συντήρηση ολοκληρώθηκε",
         "set_maintenance_details": (
                         "🧹 Η συντήρηση ολοκληρώθηκε με επιτυχία!\n"
                         "\n"
                         "• ΑΝΤΙΓΡΑΦΟ ΑΣΦΑΛΕΙΑΣ ΒΑΣΗΣ: Δημιουργήθηκε επιτυχώς\n"
-                        "• Ορφανές εγραφές εφαρμογών: {removed}\n"
+                        "• Ορφανές εγγραφές/συντομεύσεις: {removed}\n"
                         "• Νέες εφαρμογές: {added}"),
 
         # System Info
@@ -595,6 +599,8 @@ TRANSLATIONS = {
         "edit_category_label": "Category:",
         "edit_msg_title_confirm": "Confirmation",
         "edit_msg_found_version": "Version {version} found on Scoop. Do you want to update the field?",
+        "edit_shortcut_update_failed_title": "Warning",
+        "edit_shortcut_update_failed": "The app was saved, but its shortcut could not be updated. The old shortcut was kept.",
         "apps_uninstall": "Uninstall",
         "apps_uninstall_confirm_title": "Confirm Removal",
         "apps_uninstall_confirm_text": "Are you sure you want to completely uninstall {app_name}?\nAll application data will be permanently deleted.",
@@ -808,17 +814,19 @@ TRANSLATIONS = {
         "set_cache_clear_confirm": "Clear the saved update-check results? The next check will fetch fresh version data.",
         "set_cache_clear_success": "Update cache cleared. The next check will fetch fresh version data.",
         "set_cache_clear_error": "Failed to clear the update cache:\n{error}",
+        "set_scan_confirm_title": "New Application Detected",
         "set_scan_detected_msg": "<b>🧹 New portable application found!</b>",
         "set_scan_folder_label": "Folder name on disk:",
         "set_scan_name_field": "Application Name:",
         "set_scan_version_field": "Version:",
         "set_scan_btn_register": "Register",
+        "set_scan_btn_stop": "Stop",
         "set_scan_btn_skip": "Skip",
         "set_maintenance_finished": "Maintenance Complete",
         "set_maintenance_details": (
                         "🧹 Maintenance completed safely!\n\n"
                         "• Database backup: Created successfully.\n"
-                        "• Orphaned records removed: {removed}\n"
+                        "• Orphaned records/shortcuts removed: {removed}\n"
                         "• New portable applications detected: {added}"),
 
         # System Info
