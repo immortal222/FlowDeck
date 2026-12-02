@@ -356,10 +356,20 @@ class MyAppsController:
                 f"[MY_APPS] apply_loaded_folder_sizes failed: {error}")
 
     def update_stats_label(self):
+        total_gb = sum(a["size_gb"] for a in self.cached_apps)
+
+        # Forward the calculated total size to Dashboard once background loading finishes
+        if (
+            not self._size_load_pending
+            and hasattr(self.main_window, 'dashboard_controller')
+            and hasattr(self.main_window.dashboard_controller, 'set_apps_folder_size')
+        ):
+            self.main_window.dashboard_controller.set_apps_folder_size(
+                total_gb)
+
         if not hasattr(self.ui, 'myApps_lblStats'):
             return
 
-        total_gb = sum(a["size_gb"] for a in self.cached_apps)
         updates_count = sum(1 for a in self.cached_apps if a["has_update"])
         stats_text = (
             f"{len(self.cached_apps)} " + _("apps_installed", "Applications Installed") +
@@ -423,7 +433,8 @@ class MyAppsController:
                 ver = app[6] if len(app) > 6 and app[6] else '1.0'
                 source = app[4] if len(app) > 4 else 'manual'
                 update_url = app[5] if len(app) > 5 else ''
-                category = app[9] if len(app) > 9 and app[9] else 'Uncategorized'
+                category = app[9] if len(
+                    app) > 9 and app[9] else 'Uncategorized'
                 db_latest_ver = app[7] if len(app) > 7 and app[7] else ver
                 is_favorite = app[8] if len(app) > 8 else 0
 
@@ -731,7 +742,7 @@ class MyAppsController:
                 self.main_window.update_manager.check_for_updates(
                     manual=True,
                     app_name=app_name,
-                )
+            )
         )
         menu.addAction(act_check)
 

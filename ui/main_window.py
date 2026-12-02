@@ -427,7 +427,6 @@ class AppMainWindow(QMainWindow):
                 self.apply_dialog_theme(msg)
                 msg.exec_()
 
-
     def check_post_update_flag(self):
         """Checks for update_flag.json on startup, notifies user and logs activity."""
         flag_path = os.path.join(os.path.dirname(
@@ -646,6 +645,9 @@ class AppMainWindow(QMainWindow):
 
         elif clicked_frame == self.ui.navIconFrame_Settings:
             self.ui.contentStackedWidget.setCurrentIndex(2)
+            # Refresh system statistics lazily when opening the Settings page
+            if hasattr(self, 'settings_controller'):
+                self.settings_controller.update_system_stats()
 
         elif clicked_frame == self.ui.navIconFrame_MyApps:
             self.ui.contentStackedWidget.setCurrentIndex(3)

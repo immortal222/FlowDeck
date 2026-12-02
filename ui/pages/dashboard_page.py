@@ -12,8 +12,7 @@ from PyQt5.QtGui import QPixmap
 
 from core.services.path_manager import PathManager
 from core.services.tips_manager import TipsManager
-from core.utils import (get_disk_stats, get_folder_size_gb,
-                        is_internet_available, is_update_available)
+from core.utils import (get_disk_stats, is_internet_available, is_update_available)
 
 logger = logging.getLogger(__name__)
 
@@ -30,28 +29,23 @@ def _write_trace(message):
 
 
 class DashboardStatusWorker(QObject):
-    """Computes dashboard status data off the UI thread."""
+    """Checks online connectivity off the UI thread."""
 
-    status_ready = pyqtSignal(int, object, bool)
+    status_ready = pyqtSignal(int, bool)
 
-    def __init__(self, request_id, folder_path):
+    def __init__(self, request_id):
         super().__init__()
         self.request_id = request_id
-        self.folder_path = folder_path
 
     def run(self):
         try:
-            folder_size = None
-            if self.folder_path:
-                folder_size = get_folder_size_gb(self.folder_path)
             is_online = is_internet_available()
         except Exception as error:
             logger.error(
                 f"[DASHBOARD] Background status refresh failed: {error}")
-            folder_size = None
             is_online = False
         try:
-            self.status_ready.emit(self.request_id, folder_size, is_online)
+            self.status_ready.emit(self.request_id, is_online)
         except Exception as error:
             logger.error(f"[DASHBOARD] Failed to emit worker status: {error}")
 
@@ -117,17 +111,21 @@ class DashboardController:
             except Exception:
                 pass
 
+    def set_apps_folder_size(self, size_gb):
+        """Updates the cached apps folder size provided by MyAppsController."""
+        self._cached_folder_size_gb = size_gb
+        self._update_apps_size_label()
+
     def _start_status_refresh(self):
         if self._status_refresh_running:
             return
 
         _write_trace("[DASHBOARD] start_status_refresh")
-        folder_path = self.portable_root
         self._status_request_id += 1
         request_id = self._status_request_id
 
         worker_thread = QThread()
-        worker = DashboardStatusWorker(request_id, folder_path)
+        worker = DashboardStatusWorker(request_id)
         worker.moveToThread(worker_thread)
         worker.status_ready.connect(self._apply_status_refresh)
         worker_thread.started.connect(worker.run)
@@ -136,16 +134,14 @@ class DashboardController:
         self._status_workers[request_id] = (worker, worker_thread)
         self._status_refresh_running = True
 
-    def _apply_status_refresh(self, request_id, folder_size, is_online):
+    def _apply_status_refresh(self, request_id, is_online):
         self._cleanup_status_worker(request_id)
         self._status_refresh_running = False
 
         if request_id != self._status_request_id:
             return
 
-        self._cached_folder_size_gb = folder_size
         self._cached_online_status = is_online
-        self._update_apps_size_label()
         self._update_online_status_icon()
 
     def _update_apps_size_label(self):
@@ -203,6 +199,14 @@ class DashboardController:
 
         # Update disk usage information
         self._update_disk_usage_stats()
+
+        # Sync cached folder size if MyAppsController has already finished scanning
+        if hasattr(self.main_window, 'my_apps_controller'):
+            my_apps = self.main_window.my_apps_controller
+            if not getattr(my_apps, '_size_load_pending', True):
+                self._cached_folder_size_gb = sum(
+                    a.get("size_gb", 0.0) for a in my_apps.cached_apps
+                )
 
         # Update date header
         self._update_date_header()

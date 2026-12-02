@@ -123,14 +123,22 @@ class SettingsController:
         localize_settings_page(self.main_window)
 
         self.setup_ui()
-        self.populate_ui()
+        # Skip heavy stats calculation on startup; load lazily when Settings opens
+        self.populate_ui(refresh_stats=False)
 
     def update_system_stats(self, log_timing=False):
         """Updates all system analytics labels in the settings page UI."""
-        if log_timing:
-            stats = self.stats_service.get_all_stats(log_timing=True)
-        else:
-            stats = self.stats_service.get_all_stats()
+        # Reuse cached folder sizes from MyAppsController to avoid redundant disk scans
+        size_cache = None
+        if hasattr(self.main_window, 'my_apps_controller'):
+            size_cache = getattr(
+                self.main_window.my_apps_controller, 'folder_size_cache', None
+            )
+
+        stats = self.stats_service.get_all_stats(
+            log_timing=log_timing,
+            size_cache=size_cache,
+        )
 
         # Βασικές πληροφορίες
         if hasattr(self.ui, 'system_lbl_inst_app'):
@@ -180,9 +188,6 @@ class SettingsController:
             lbl_name = f'system_lbl_space{i}'
             if hasattr(self.ui, lbl_name):
                 getattr(self.ui, lbl_name).setText(largest_apps[i - 1])
-
-        if hasattr(self.ui, 'system_btn_log'):
-            self.ui.system_btn_log.clicked.connect(self.open_log_file)
 
     def open_log_file(self):
         """Opens the application error log file (flowdeck_errors.log) in Notepad."""
@@ -271,6 +276,9 @@ class SettingsController:
             self.ui.btn_checkUpdatesNow.clicked.connect(
                 self.manual_update_check)
 
+        if hasattr(self.ui, 'system_btn_log'):
+            self.ui.system_btn_log.clicked.connect(self.open_log_file)
+
     def populate_ui(self, refresh_stats=True):
         """Populates UI components with current configuration and locks path controls if running from USB."""
         # Dynamic check for USB mode
@@ -288,8 +296,6 @@ class SettingsController:
 
         if hasattr(self.ui, 'btn_browsePath'):
             self.ui.btn_browsePath.setEnabled(not is_usb)
-
-        
 
         if hasattr(self.ui, 'chk_minimizeToTray'):
             self.ui.chk_minimizeToTray.setChecked(
@@ -403,7 +409,7 @@ class SettingsController:
     def save_settings(self):
         """Synchronizes UI state to configuration file and applies changes globally."""
         new_path = self.ui.txt_installPath.text().strip()
-        self.config["install_path"] = new_path        
+        self.config["install_path"] = new_path
         self.config["minimize_to_tray"] = self.ui.chk_minimizeToTray.isChecked()
         self.config["update_to_start"] = self.ui.chk_updateToStart.isChecked()
         if hasattr(self.ui, 'chk_enableSilentUpdater'):
@@ -508,7 +514,7 @@ class SettingsController:
                 _("set_cache_clear_error",
                   "Failed to clear the update cache:\n{error}").format(
                       error=error
-                  )
+                )
             )
             err_box.setStyleSheet(self.get_msg_style())
             err_box.exec()
