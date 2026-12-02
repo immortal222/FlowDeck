@@ -98,8 +98,8 @@ class AppMainWindow(QMainWindow):
         # 6. Sidebar Logic (Navigation)
         self.setup_sidebar_logic()
 
-        # 7. Wizard Controller Connection (Modular Logic)
-        self.wizard_controller = WizardController(self, self.ui, self.db)
+        # 7. Wizard Controller Connection (Lazy-loaded when opening the Wizard tab)
+        self.wizard_controller = None
 
         # 8. My Apps Page Controller initialization
         self.my_apps_controller = MyAppsController(self, self.ui, self.db)
@@ -641,6 +641,9 @@ class AppMainWindow(QMainWindow):
                 self.dashboard_controller.refresh_dashboard()
 
         elif clicked_frame == self.ui.navIconFrame_Wizard:
+            if self.wizard_controller is None:
+                self.wizard_controller = WizardController(
+                    self, self.ui, self.db)
             self.ui.contentStackedWidget.setCurrentIndex(1)
 
         elif clicked_frame == self.ui.navIconFrame_Settings:
