@@ -1,6 +1,8 @@
 # Standard Library Imports
 import logging
 import os
+import shutil
+import stat
 from pathlib import Path
 
 # Local Module Imports
@@ -10,7 +12,7 @@ from core.services.folder_renamer import FolderRenamer
 from core.services.path_manager import PathManager
 from core.services.portable_scanner import PortableScanner
 from core.services.shortcut_manager import ShortcutManager
-from core.utils import run_timed_step
+from core.utils import find_casefold_app, is_app_running, run_timed_step
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +35,32 @@ class MaintenanceManager:
         self.scoop = scoop if scoop is not None else ScoopAPI()
         self.shortcut_manager = ShortcutManager()
 
-    def execute_scan_and_repair(self, dialog_callback=None):
+    def _delete_duplicate_folder(self, folder_path):
+        """Safely deletes an unregistered duplicate application folder from disk."""
+        if not folder_path or not os.path.isdir(folder_path):
+            return False
+
+        if is_app_running(folder_path):
+            logger.warning(
+                f"Cannot delete duplicate folder '{folder_path}' because an executable inside it is running."
+            )
+            return False
+
+        def _remove_readonly(func, path, _exc_info):
+            os.chmod(path, stat.S_IWRITE)
+            func(path)
+
+        try:
+            shutil.rmtree(folder_path, onerror=_remove_readonly)
+            logger.info(
+                f"Deleted duplicate unregistered folder: {folder_path}")
+            return True
+        except Exception as exc:
+            logger.error(
+                f"Failed to delete duplicate folder '{folder_path}': {exc}")
+            return False
+
+    def execute_scan_and_repair(self, dialog_callback=None, duplicate_callback=None):
         """Scans the install directory, repairs orphaned records and registers discovered apps."""
         run_timed_step("create database backup", self.repository.create_backup)
 
@@ -87,6 +114,26 @@ class MaintenanceManager:
             actual_dir_path = entry_path_str
             actual_exe_path = metadata["exe_path"]
             is_paf = metadata.get("is_paf", False)
+
+            # Check if an application with the same name is already registered in another folder
+            existing_app = find_casefold_app(
+                self.repository.get_all_apps(), final_name)
+            if existing_app:
+                existing_folder_name = os.path.basename(
+                    existing_app.get("local_path", ""))
+                if duplicate_callback:
+                    should_delete = run_timed_step(
+                        f"duplicate folder dialog: {entry_path.name}",
+                        lambda: duplicate_callback(
+                            entry_path.name, existing_app.get("name", final_name), existing_folder_name),
+                    )
+                    if should_delete and self._delete_duplicate_folder(actual_dir_path):
+                        removed_count += 1
+                else:
+                    logger.info(
+                        f"Skipping duplicate unregistered folder '{entry_path.name}' for already registered app '{final_name}'."
+                    )
+                continue
 
             if dialog_callback:
                 decision = run_timed_step(

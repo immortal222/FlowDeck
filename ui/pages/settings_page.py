@@ -564,6 +564,27 @@ class SettingsController:
                 return True, final_name, final_version
             return False, "", ""
 
+        def handle_duplicate_dialog(duplicate_folder, app_name, registered_folder):
+            """Callback for confirming deletion of an unregistered duplicate app folder."""
+            QApplication.restoreOverrideCursor()
+
+            title = _("set_scan_duplicate_title",
+                      "Duplicate Application Folder")
+            message = _(
+                "set_scan_duplicate_msg",
+                "The application '{app_name}' is already registered in the database under folder '{registered_folder}'.\n\n"
+                "An unregistered duplicate folder '{duplicate_folder}' was found on disk.\n\n"
+                "Do you want to delete this unregistered folder?"
+            ).format(
+                app_name=app_name,
+                registered_folder=registered_folder,
+                duplicate_folder=duplicate_folder,
+            )
+            confirmed = ask_confirmation(self.main_window, title, message)
+
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            return confirmed
+
         QApplication.setOverrideCursor(Qt.WaitCursor)
 
         # create and inject helper services so UI can reuse them or test them separately
@@ -577,7 +598,8 @@ class SettingsController:
         success, removed, added, error_msg = run_timed_step(
             "scan and maintenance finalization",
             lambda: manager.execute_scan_and_repair(
-                dialog_callback=handle_confirm_dialog),
+                dialog_callback=handle_confirm_dialog,
+                duplicate_callback=handle_duplicate_dialog),
         )
 
         QApplication.restoreOverrideCursor()
