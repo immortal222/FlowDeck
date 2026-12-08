@@ -36,6 +36,25 @@ from ui.styles.styles import DIALOG_LIGHT_STYLE, DIALOG_STYLE
 logger = logging.getLogger(__name__)
 
 
+def _verify_sha256_file(file_path, expected_hash):
+    expected_hash = expected_hash.strip()
+    if not expected_hash:
+        return "skipped"
+    if expected_hash.lower().startswith("sha256:"):
+        expected_hash = expected_hash.split(":", 1)[1].strip()
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", expected_hash):
+        return "invalid"
+
+    hasher = hashlib.sha256()
+    with open(file_path, "rb") as handle:
+        for byte_block in iter(lambda: handle.read(8192), b""):
+            hasher.update(byte_block)
+
+    if hasher.hexdigest().lower() == expected_hash.lower():
+        return "match"
+    return "mismatch"
+
+
 def _tokenize_install_name(value):
     if not value:
         return []
@@ -613,6 +632,39 @@ class WizardController(QObject):
 
     def start_wizard_flow(self, file_path):
         """Analyzes the selected file and determines the installation flow."""
+        try:
+            hash_result = _verify_sha256_file(
+                file_path, self.ui.sha256Input.text())
+        except OSError as error:
+            self._show_sha256_failure(
+                os.path.basename(file_path),
+                _("wiz_err_sha256_read",
+                  "Could not read the selected file for SHA-256 verification: {error}").format(
+                    error=error),
+                _("wiz_status_error", "Error"),
+                QMessageBox.Warning)
+            return
+
+        if hash_result == "invalid":
+            self._show_sha256_failure(
+                os.path.basename(file_path),
+                _("wiz_err_invalid_sha256",
+                  "Invalid SHA-256 value. Enter exactly 64 hexadecimal characters."),
+                _("wiz_status_error", "Error"),
+                QMessageBox.Warning)
+            return
+        if hash_result == "mismatch":
+            self._show_sha256_failure(
+                os.path.basename(file_path),
+                _("wiz_err_checksum_mismatch",
+                  "❌ CRITICAL SECURITY ERROR: Checksums DO NOT match! Installation aborted."),
+                _("wiz_status_hash_error", "Hash Error"),
+                QMessageBox.Critical)
+            return
+        if hash_result == "match":
+            self.log(_("wiz_log_user_sha256_match",
+                       "✅ SHA-256 verification passed."))
+
         self.current_file_path = file_path
         self.ui.filePathInput.setText(file_path)
         filename = os.path.basename(file_path)
@@ -624,6 +676,16 @@ class WizardController(QObject):
             self._handle_paf_flow(file_path)
         else:
             self._handle_zip_flow(file_path)
+
+    def _show_sha256_failure(self, filename, message, status, icon):
+        self.log(message)
+        self.update_sidebar(filename, None, status)
+        msg = QMessageBox(self.main_window)
+        msg.setIcon(icon)
+        msg.setWindowTitle(_("wiz_err_title", "Error"))
+        msg.setText(message)
+        msg.setStyleSheet(self.get_msg_style())
+        msg.exec_()
 
     def find_conflicting_app(self, candidate_name, incoming_method, filename=""):
         """
@@ -911,7 +973,6 @@ class WizardController(QObject):
                             os.path.join(target_folder, f))
                         break
 
-            self.ui.appNameInput.setText(app_name)
             self.detected_version_regex = app_version
 
             self.log(f"✨ Metadata: {app_name} v{app_version}")
@@ -1059,8 +1120,6 @@ class WizardController(QObject):
             self.log(f"🔎 Internal EXE Name found (pefile): {pe_name}")
 
         detected_name = pe_name if pe_name else detected_name
-        self.ui.appNameInput.setText(detected_name)
-
         logger.debug(f"Detected Name: {detected_name}, PE Name: {pe_name}")
 
         # 5. SCOOP CHECK
@@ -1171,7 +1230,6 @@ class WizardController(QObject):
                 final_version) or final_version
             latest_ver = scoop_ver if scoop_ver else ""
 
-            self.ui.appNameInput.setText(final_name)
             self.ui.installButton.setProperty("final_version", final_version)
 
             self.log(_("wiz_log_version_set", "Version set: {final_version}").format(

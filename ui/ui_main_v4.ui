@@ -769,7 +769,7 @@
       <item>
        <widget class="QStackedWidget" name="contentStackedWidget">
         <property name="currentIndex">
-         <number>2</number>
+         <number>3</number>
         </property>
         <widget class="QWidget" name="page_dashboard">
          <layout class="QVBoxLayout" name="verticalLayout">
@@ -1638,14 +1638,14 @@
                       <number>0</number>
                      </property>
                      <item>
-                      <widget class="QLabel" name="lblAppName_wizard">
+                      <widget class="QLabel" name="lblsha256_wizard">
                        <property name="text">
-                        <string>Όνομα Εφαρμογής</string>
+                        <string>SHA256 (Προερετικό)</string>
                        </property>
                       </widget>
                      </item>
                      <item>
-                      <widget class="QLineEdit" name="appNameInput">
+                      <widget class="QLineEdit" name="sha256Input">
                        <property name="placeholderText">
                         <string>π.χ. Firefox Portable</string>
                        </property>

@@ -423,7 +423,7 @@ QLabel#wizard_lblSubTitle {
 
 
 /* Τα labels της σελίδας wizard */
-QLabel#lblAppName_wizard, QLabel#lblPath_wizard, QLabel#lblConsole_wizard {
+QLabel#lblsha256_wizard, QLabel#lblPath_wizard, QLabel#lblConsole_wizard {
     /*color: #DBE5EB;*/
     color: rgb(219,229,235);
     font-size: 13px;
@@ -451,7 +451,7 @@ QLabel#dropLabel {
 }
 
 /* Πεδία κειμένου εισαγωγής (Inputs για Όνομα και Path) */
-QLineEdit#appNameInput, QLineEdit#filePathInput {
+QLineEdit#sha256Input, QLineEdit#filePathInput {
     background-color: #1A1A1A;
     border: 1px solid #474747;
     border-radius: 5px;
@@ -461,7 +461,7 @@ QLineEdit#appNameInput, QLineEdit#filePathInput {
 }
 
 /* Όταν κάνεις κλικ μέσα στα Inputs για να πληκτρολογήσεις */
-QLineEdit#appNameInput:focus, QLineEdit#filePathInput:focus {
+QLineEdit#sha256Input:focus, QLineEdit#filePathInput:focus {
     border: 1px solid #2B9099; /* Μπλε περίγραμμα */
 }
 
@@ -1433,7 +1433,7 @@ QLabel#wizard_lblSubTitle {
     background: transparent;
 }
 
-QLabel#lblAppName_wizard, QLabel#lblPath_wizard, QLabel#lblConsole_wizard {
+QLabel#lblsha256_wizard, QLabel#lblPath_wizard, QLabel#lblConsole_wizard {
     color: rgb(30, 40, 50);
     font-size: 13px;
     font-weight: bold;
@@ -1456,7 +1456,7 @@ QLabel#dropLabel {
     font-weight: bold;
 }
 
-QLineEdit#appNameInput, QLineEdit#filePathInput {
+QLineEdit#sha256Input, QLineEdit#filePathInput {
     background-color: #FFFFFF;
     border: 1px solid #CCCCCC;
     border-radius: 5px;
@@ -1465,7 +1465,7 @@ QLineEdit#appNameInput, QLineEdit#filePathInput {
     font-size: 13px;
 }
 
-QLineEdit#appNameInput:focus, QLineEdit#filePathInput:focus {
+QLineEdit#sha256Input:focus, QLineEdit#filePathInput:focus {
     border: 1px solid #2B9099;
 }
 

@@ -307,9 +307,10 @@ def localize_wizard_page(controller):
         _("wiz_ui_path_placeholder", "Zip file path..."))
     ui.browseButton.setText(_("wiz_ui_btn_browse", "Browse File..."))
 
-    ui.lblAppName_wizard.setText(_("wiz_ui_lbl_app_name", "Application Name"))
-    ui.appNameInput.setPlaceholderText(
-        _("wiz_ui_app_name_placeholder", "e.g., Firefox Portable"))
+    ui.lblsha256_wizard.setText(
+        _("wiz_ui_lbl_sha256", "SHA-256 Hash (Optional)"))
+    ui.sha256Input.setPlaceholderText(
+        _("wiz_ui_sha256_placeholder", "e.g., 5f360c5a93ad6......."))
 
     ui.installButton.setText(_("wiz_ui_btn_install", "Install Application"))
 
