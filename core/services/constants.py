@@ -1,4 +1,4 @@
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 GITHUB_USERNAME = "immortal222"
 GITHUB_REPO = "FlowDeck"
